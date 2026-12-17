@@ -72,7 +72,7 @@ def check_database_revision() -> bool:
     except alc_exc.ProgrammingError:
         return False
 
-    return version == "1c87ed320c78"
+    return version == "4f2c8a9d1b73"
 
 
 def _get_session() -> Session:
@@ -125,6 +125,10 @@ from OpenOrchestrator.database.db_utils.trigger_util import (  # noqa: E402,F401
     set_trigger_status,
 )
 from OpenOrchestrator.database.db_utils.queue_util import (  # noqa: E402,F401
+    create_queue_configuration,
+    get_queue_configuration,
+    get_queue_configurations,
+    update_queue_configuration,
     create_queue_element,
     bulk_create_queue_elements,
     get_next_queue_element,

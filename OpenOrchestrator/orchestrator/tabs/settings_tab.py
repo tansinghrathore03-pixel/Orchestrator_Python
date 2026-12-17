@@ -12,8 +12,6 @@ class SettingsTab():
     """The settings tab object for Orchestrator."""
     def __init__(self, tab_name: str) -> None:
         with ui.tab_panel(tab_name):
-            conn_frame = ConnectionFrame()
-            with ui.row().classes("w-full"):
-                self.key_button = ui.button("Generate Key", on_click=conn_frame.new_key)
+            ConnectionFrame()
 
         ui_util.set_automation_ids(self, "settings_tab")

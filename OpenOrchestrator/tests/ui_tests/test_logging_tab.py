@@ -3,6 +3,7 @@
 import unittest
 from datetime import datetime, timedelta
 import time
+from uuid import uuid4
 
 from selenium.webdriver.common.by import By
 from selenium.webdriver.common.keys import Keys
@@ -133,6 +134,38 @@ class TestLogsTab(unittest.TestCase):
         self._set_level_filter(1)
         table_data = test_helper.get_table_data(self.browser, "logs_tab_logs_table")
         self.assertEqual(len(table_data), 3)
+
+    @test_helper.screenshot_on_error
+    def test_transaction_id_filter(self):
+        """Test filtering logs by a transaction/job ID."""
+        transaction_id = uuid4()
+        db_util.create_log("Transaction A", LogLevel.INFO, transaction_id, "Matching transaction")
+        db_util.create_log("Transaction B", LogLevel.INFO, uuid4(), "Other transaction")
+        test_helper.refresh_ui(self.browser)
+
+        transaction_input = self.browser.find_element(By.CSS_SELECTOR, "[auto-id=logs_tab_transaction_input]")
+        transaction_input.send_keys(str(transaction_id))
+        self.browser.find_element(By.CSS_SELECTOR, "[auto-id=logs_tab_transaction_filter_button]").click()
+        time.sleep(0.5)
+
+        table_data = test_helper.get_table_data(self.browser, "logs_tab_logs_table")
+        self.assertEqual(len(table_data), 1)
+        self.assertEqual(table_data[0][2].lower(), str(transaction_id)[:8])
+        self.assertEqual(table_data[0][4], "Matching transaction")
+
+    @test_helper.screenshot_on_error
+    def test_click_transaction_id_filters_logs(self):
+        """Test the transaction ID in a log row links to its filtered logs."""
+        transaction_id = uuid4()
+        db_util.create_log("Linked Transaction", LogLevel.INFO, transaction_id, "Linked transaction log")
+        test_helper.refresh_ui(self.browser)
+
+        self.browser.find_element(By.CSS_SELECTOR, "[auto-id=logs_tab_logs_table] button").click()
+        time.sleep(0.5)
+
+        transaction_input = self.browser.find_element(By.CSS_SELECTOR, "[auto-id=logs_tab_transaction_input]")
+        self.assertEqual(transaction_input.get_attribute("value"), str(transaction_id))
+        self.assertEqual(len(test_helper.get_table_data(self.browser, "logs_tab_logs_table")), 1)
 
     def _set_date_filter(self, from_date: datetime | None, to_date: datetime | None):
         # Clear filters

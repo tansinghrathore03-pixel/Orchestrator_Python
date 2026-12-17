@@ -27,7 +27,7 @@ All ORM classes inherit from a single SQLAlchemy `DeclarativeBase` in [database/
   - `ScheduledTrigger` — recurring, driven by a `cron_expr` (cronsim).
   - `QueueTrigger` — fires when at least `min_batch_size` elements with status `NEW` exist for `queue_name`.
   - Common fields: `process_path` (file path or git URL), `is_git_repo`, `git_branch`, `is_blocking`, `priority`, `scheduler_whitelist`, `process_status`.
-- **Queues** — [database/queues.py](../OpenOrchestrator/database/queues.py). Work items consumed by `QueueTrigger`-driven processes. Status: `NEW → IN_PROGRESS → DONE | FAILED | ABANDONED`.
+- **Queues** — [database/queues.py](../OpenOrchestrator/database/queues.py). Queue definitions hold unique-reference and automatic-retry policies; work items are consumed by `QueueTrigger`-driven processes. Unique references are enforced across all item statuses. When automatic retry is enabled, failed items return to `NEW` until their configured retry limit is reached; exhausted items remain `FAILED`.
 - **Jobs** — [database/jobs.py](../OpenOrchestrator/database/jobs.py). One row per launched process. Tracks `start_time`, `end_time`, `status` (`RUNNING/DONE/FAILED/KILLED`) and the `scheduler_name` that launched it.
 - **Logs** — [database/logs.py](../OpenOrchestrator/database/logs.py). Trace/Info/Error entries written by processes via `OrchestratorConnection`. Linked to a `Job` via `job_id`.
 - **Schedulers** — [database/schedulers.py](../OpenOrchestrator/database/schedulers.py). Heartbeat row per running Scheduler instance (`machine_name` is PK).

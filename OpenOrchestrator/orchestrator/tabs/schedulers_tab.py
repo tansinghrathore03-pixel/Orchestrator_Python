@@ -1,4 +1,4 @@
-"""This module is responsible for the layout and functionality of the Schedulers tab
+"""This module is responsible for the layout and functionality of the Server tab
 in Orchestrator."""
 
 from nicegui import ui
@@ -18,7 +18,7 @@ class SchedulerTab():
     """A class for the scheduler tab."""
     def __init__(self, tab_name: str) -> None:
         with ui.tab_panel(tab_name):
-            self.schedulers_table = ui.table(title="Schedulers", columns=COLUMNS, rows=[], row_key='Machine Name', pagination=50).classes("w-full")
+            self.schedulers_table = ui.table(title="Servers", columns=COLUMNS, rows=[], row_key='Machine Name', pagination=50).classes("w-full")
             self.add_column_colors()
         ui_util.set_automation_ids(self, "schedulers_tab")
 

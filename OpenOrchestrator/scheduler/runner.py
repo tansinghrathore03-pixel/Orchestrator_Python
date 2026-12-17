@@ -5,6 +5,7 @@ from typing import TYPE_CHECKING
 import os
 import shutil
 import subprocess
+import sys
 from dataclasses import dataclass
 import uuid
 
@@ -266,7 +267,16 @@ def run_process(trigger: Trigger) -> SchedulerJob | None:
         conn_string = db_util.get_conn_string()
         crypto_key = crypto_util.get_key()
 
-        command_args = ['python', process_path, trigger.process_name, conn_string, crypto_key, trigger.process_args, str(trigger.id), str(job.id)]
+        command_args = [
+            get_robot_python_executable(),
+            process_path,
+            trigger.process_name,
+            conn_string,
+            crypto_key,
+            trigger.process_args,
+            str(trigger.id),
+            str(job.id),
+        ]
 
         process = subprocess.Popen(command_args, stderr=subprocess.PIPE, text=True)  # pylint: disable=consider-using-with
 
@@ -283,3 +293,20 @@ def run_process(trigger: Trigger) -> SchedulerJob | None:
         print(error_msg)
 
     return None
+
+
+def get_robot_python_executable() -> str:
+    """Return the Python executable used to run robot scripts."""
+    if getattr(sys, "frozen", False):
+        runtime_python = os.path.join(
+            os.path.dirname(sys.executable),
+            "runtime",
+            "python.exe",
+        )
+        if not os.path.isfile(runtime_python):
+            raise RuntimeError(
+                "The bundled Python runtime is missing from the installation."
+            )
+        return runtime_python
+
+    return sys.executable

@@ -6,6 +6,7 @@ from datetime import datetime, timedelta
 import time
 
 from OpenOrchestrator.database import db_util
+from OpenOrchestrator.database.exceptions import DuplicateQueueReferenceError
 from OpenOrchestrator.database.logs import LogLevel
 from OpenOrchestrator.database.queues import QueueStatus
 from OpenOrchestrator.database.triggers import TriggerStatus
@@ -188,6 +189,49 @@ class TestDBUtil(unittest.TestCase):
         # Get element from empty queue
         element = db_util.get_next_queue_element("Empty Queue")
         self.assertIsNone(element)
+
+    def test_queue_configuration_reference_uniqueness_and_retries(self):
+        """Test queue policy validation and automatic retry limits."""
+        db_util.create_queue_configuration(
+            "Configured",
+            enable_unique_reference=True,
+            auto_retry_failed_item=True,
+            retry_count=2,
+        )
+        self.assertEqual(db_util.get_queue_count()["Configured"], {})
+
+        element = db_util.create_queue_element("Configured", reference="Unique")
+        another_element = db_util.create_queue_element("Configured", reference="Another")
+        with self.assertRaises(DuplicateQueueReferenceError):
+            db_util.create_queue_element("Configured", reference="Unique")
+        with self.assertRaises(DuplicateQueueReferenceError):
+            db_util.bulk_create_queue_elements("Configured", ("Bulk", "Bulk"), ("A", "B"))
+        with self.assertRaises(DuplicateQueueReferenceError):
+            db_util.update_queue_element(another_element.id, reference="Unique")
+
+        for expected_retries in (1, 2):
+            db_util.set_queue_element_status(element.id, QueueStatus.IN_PROGRESS)
+            db_util.set_queue_element_status(element.id, QueueStatus.FAILED, "Retry requested")
+            element = db_util.get_queue_element(element.id)
+            self.assertEqual(element.status, QueueStatus.NEW)
+            self.assertEqual(element.retry_count, expected_retries)
+
+        db_util.set_queue_element_status(element.id, QueueStatus.IN_PROGRESS)
+        db_util.set_queue_element_status(element.id, QueueStatus.FAILED, "Retry limit reached")
+        element = db_util.get_queue_element(element.id)
+        self.assertEqual(element.status, QueueStatus.FAILED)
+        self.assertEqual(element.retry_count, 2)
+
+        with self.assertRaises(DuplicateQueueReferenceError):
+            db_util.create_queue_element("Configured", reference="Unique")
+
+    def test_enabling_unique_references_rejects_existing_duplicates(self):
+        """Do not enable unique references if duplicate non-empty references already exist."""
+        db_util.create_queue_element("Legacy", reference="Duplicate")
+        db_util.create_queue_element("Legacy", reference="Duplicate")
+
+        with self.assertRaises(DuplicateQueueReferenceError):
+            db_util.create_queue_configuration("Legacy", enable_unique_reference=True)
 
     def test_triggers(self):
         """Test generic trigger functionality."""

@@ -15,6 +15,7 @@ from selenium.webdriver.support.ui import WebDriverWait
 from selenium.webdriver.remote.webelement import WebElement
 
 from OpenOrchestrator.orchestrator.application import get_free_port
+from OpenOrchestrator.common import crypto_util
 
 
 ENCRYPTION_KEY = None
@@ -34,6 +35,11 @@ def open_orchestrator() -> tuple[webdriver.Chrome, subprocess.Popen]:
     """
     conn_string = os.environ['CONN_STRING']
     os.environ['ORCHESTRATOR_TEST'] = "True"
+    os.environ['OpenOrchestratorConnString'] = conn_string
+
+    global ENCRYPTION_KEY  # pylint: disable=global-statement
+    ENCRYPTION_KEY = crypto_util.generate_key().decode()
+    os.environ['OpenOrchestratorKey'] = ENCRYPTION_KEY
 
     port = get_free_port()
     proc = subprocess.Popen([sys.executable, "-m", "OpenOrchestrator", "o", "--port", str(port), "--dont_show"])  # pylint: disable=consider-using-with
@@ -68,12 +74,8 @@ def open_orchestrator() -> tuple[webdriver.Chrome, subprocess.Popen]:
 
     time.sleep(1)
 
-    browser.find_element(By.CSS_SELECTOR, "button[auto-id=settings_tab_key_button]").click()
     conn_button = browser.find_element(By.CSS_SELECTOR, "button[auto-id=connection_frame_conn_button]")
     conn_button.click()
-
-    global ENCRYPTION_KEY  # pylint: disable=global-statement
-    ENCRYPTION_KEY = browser.find_element(By.CSS_SELECTOR, "input[auto-id=connection_frame_key_input]").get_attribute("value")
 
     # Wait for the async _connect() to finish: the Connect button is
     # disabled by _set_state(True) after a successful connect.

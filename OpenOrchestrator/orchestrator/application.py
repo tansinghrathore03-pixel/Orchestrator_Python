@@ -31,7 +31,7 @@ class Application():
             with ui.tabs() as self.tabs:
                 ui.tab('Triggers').props("auto-id=trigger_tab")
                 ui.tab('Queues').props("auto-id=queues_tab")
-                ui.tab('Schedulers').props("auto-id=schedulers_tab")
+                ui.tab('Server').props("auto-id=schedulers_tab")
                 ui.tab('Jobs').props("auto-id=jobs_tab")
                 ui.tab('Logs').props("auto-id=logs_tab")
                 ui.tab('Constants').props("auto-id=constants_tab")
@@ -47,7 +47,7 @@ class Application():
             self.l_tab = LoggingTab("Logs")
             self.q_tab = QueueTab("Queues")
             self.c_tab = ConstantTab("Constants")
-            self.s_tab = SchedulerTab("Schedulers")
+            self.s_tab = SchedulerTab("Server")
             SettingsTab('Settings')
 
         self._define_on_close()
@@ -68,7 +68,7 @@ class Application():
                 self.j_tab.update()
             case 'Logs':
                 self.l_tab.update()
-            case 'Schedulers':
+            case 'Server':
                 self.s_tab.update()
             case 'Constants':
                 self.c_tab.update()
@@ -87,8 +87,7 @@ class Application():
         Args:
             job_id: Job selected when switching to Logging tab.
         """
-        self.l_tab.current_job_id = job_id
-        self.l_tab.update()
+        self.l_tab.set_job_filter(job_id)
         self.tabs.set_value('Logs')
 
 

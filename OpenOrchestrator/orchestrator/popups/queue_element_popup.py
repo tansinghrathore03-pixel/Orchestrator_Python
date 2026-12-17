@@ -105,6 +105,9 @@ class QueueElementPopup():
 
     def _save_element(self):
         if not self.queue_element:
+            if not self.queue_name:
+                ui.notify("Select a queue before adding an item.", type="warning")
+                return False
             self.queue_element = db_util.create_queue_element(self.queue_name)
             self.id_text.text = self.queue_element.id
             ui.notify("New queue element created", type="positive")
@@ -117,7 +120,8 @@ class QueueElementPopup():
                                      created_date=self.created_date.get_datetime(),
                                      start_date=self.start_date.get_datetime(),
                                      end_date=self.end_date.get_datetime())
+        return True
 
     def _save_and_close(self):
-        self._save_element()
-        self._close_dialog()
+        if self._save_element():
+            self._close_dialog()

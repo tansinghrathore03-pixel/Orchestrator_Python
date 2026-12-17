@@ -5,7 +5,7 @@ import enum
 from typing import Optional
 import uuid
 
-from sqlalchemy import String
+from sqlalchemy import Boolean, Integer, String
 from sqlalchemy.orm import Mapped, mapped_column
 
 from OpenOrchestrator.common import datetime_util
@@ -24,6 +24,16 @@ class QueueStatus(enum.Enum):
     ABANDONED = 'Abandoned'
 
 
+class QueueConfiguration(Base):
+    """Configuration for a named queue."""
+    __tablename__ = "Queue_Definitions"
+
+    name: Mapped[str] = mapped_column(String(100), primary_key=True)
+    enable_unique_reference: Mapped[bool] = mapped_column(Boolean, default=False, server_default="0")
+    auto_retry_failed_item: Mapped[bool] = mapped_column(Boolean, default=False, server_default="0")
+    retry_count: Mapped[int] = mapped_column(Integer, default=3, server_default="3")
+
+
 class QueueElement(Base):
     """A class representing a queue element in the ORM."""
     __tablename__ = "Queues"
@@ -38,6 +48,7 @@ class QueueElement(Base):
     end_date: Mapped[Optional[datetime]]
     message: Mapped[Optional[str]] = mapped_column(String(1000))
     created_by: Mapped[Optional[str]] = mapped_column(String(100))
+    retry_count: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
 
     def to_row_dict(self) -> dict:
         """Convert the object to a dict for display in a table."""

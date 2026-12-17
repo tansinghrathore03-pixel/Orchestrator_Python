@@ -9,11 +9,14 @@ Package on PyPI: [OpenOrchestrator](https://pypi.org/project/OpenOrchestrator/).
 
 | Component | Purpose | Started by |
 |---|---|---|
-| **Orchestrator** | NiceGUI admin UI for triggers, queues, jobs, logs, constants, credentials | `python -m OpenOrchestrator o` |
+| **Orchestrator** | NiceGUI admin UI for triggers, queues, servers, jobs, logs, constants, credentials | `python -m OpenOrchestrator o` |
 | **Scheduler** | tkinter runner that polls the DB and launches due processes | `python -m OpenOrchestrator s` |
 | **OrchestratorConnection** | SDK imported by RPA scripts for logging and DB access | `from OpenOrchestrator.orchestrator_connection.connection import OrchestratorConnection` |
 
 Components communicate **only through a shared SQL database** (MSSQL or SQLite). For the data model, trigger lifecycle, and process launch flow, see [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+
+For installation, configuration, RPA development, and multi-server deployment,
+see the [OpenOrchestrator User Guide](docs/USER_GUIDE.md).
 
 ### Project layout
 
@@ -36,6 +39,8 @@ python -m OpenOrchestrator o    # Start the Orchestrator (web UI)
 python -m OpenOrchestrator s    # Start a Scheduler (worker)
 python -m OpenOrchestrator u <conn_string>   # Apply DB migrations
 ```
+
+For the Orchestrator web app, create `%USERPROFILE%\Desktop\ConnectionString.txt` with the database connection string on the first line and the credential-encryption key on the second line. The Settings tab reads this file and only displays the connection string. The key is still required to encrypt and decrypt credentials, so protect this file from access by other users. The Scheduler has its own Settings tab.
 
 ## Usage for RPA developers
 
@@ -66,6 +71,20 @@ Requires Python 3.11 or later.
 ```bash
 pip install OpenOrchestrator
 ```
+
+### Windows MSI installer
+
+The repository can build a standalone Windows MSI containing the application,
+Scheduler, bundled Python runtime, dependencies, and database migrations:
+
+```powershell
+.\packaging\build_installer.ps1
+```
+
+The installer is written to `dist\OpenOrchestrator-1.0.0.msi`. On first launch,
+it creates `%LOCALAPPDATA%\OpenOrchestrator\openorchestrator.db` and
+`ConnectionString.txt`, then applies the database migrations. The MSI requires
+no administrator-visible Python installation.
 
 ### Creating or upgrading a database
 

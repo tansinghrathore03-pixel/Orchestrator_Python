@@ -28,3 +28,15 @@ class CredentialNotFoundError(OrchestratorError, ValueError):
 
 class QueueElementNotFoundError(OrchestratorError, ValueError):
     """Raised when a queue element lookup by id returns nothing."""
+
+
+class QueueConfigurationExistsError(OrchestratorError, ValueError):
+    """Raised when a queue with the same name already exists."""
+
+
+class QueueConfigurationNotFoundError(OrchestratorError, ValueError):
+    """Raised when a queue configuration lookup returns nothing."""
+
+
+class DuplicateQueueReferenceError(OrchestratorError, ValueError):
+    """Raised when a queue reference is not unique."""

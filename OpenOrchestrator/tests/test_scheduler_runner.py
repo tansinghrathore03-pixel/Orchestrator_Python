@@ -4,6 +4,7 @@ import unittest
 from unittest.mock import patch, MagicMock
 from datetime import datetime
 import subprocess
+import sys
 
 from OpenOrchestrator.scheduler import runner
 from OpenOrchestrator.database import db_util
@@ -110,8 +111,20 @@ class TestSchedulerRunner(unittest.TestCase):
         mock_clone_git_repo.assert_called_once_with(trigger.process_path, trigger.git_branch)
         mock_find_main_file.assert_called_once_with("folder_path")
         mock_isfile.assert_called_once_with("main.py")
-        mock_popen.assert_called_once_with(['python', "main.py", trigger.process_name, db_util.get_conn_string(), crypto_util.get_key(), trigger.process_args, str(trigger.id), str(scheduler_job.job.id)],
-                                           stderr=subprocess.PIPE, text=True)
+        mock_popen.assert_called_once_with(
+            [
+                sys.executable,
+                "main.py",
+                trigger.process_name,
+                db_util.get_conn_string(),
+                crypto_util.get_key(),
+                trigger.process_args,
+                str(trigger.id),
+                str(scheduler_job.job.id),
+            ],
+            stderr=subprocess.PIPE,
+            text=True,
+        )
         mock_get_scheduler_name.assert_called_once()
 
         # Check that trigger status was set

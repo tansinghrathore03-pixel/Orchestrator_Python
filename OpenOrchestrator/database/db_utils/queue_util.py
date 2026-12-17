@@ -7,8 +7,126 @@ from sqlalchemy import select, insert, desc
 from sqlalchemy import func as alc_func
 
 from OpenOrchestrator.database.db_util import _get_session
-from OpenOrchestrator.database.exceptions import QueueElementNotFoundError
-from OpenOrchestrator.database.queues import QueueElement, QueueStatus
+from OpenOrchestrator.database.exceptions import (
+    DuplicateQueueReferenceError,
+    QueueConfigurationExistsError,
+    QueueConfigurationNotFoundError,
+    QueueElementNotFoundError,
+)
+from OpenOrchestrator.database.queues import QueueConfiguration, QueueElement, QueueStatus
+
+
+def create_queue_configuration(
+    name: str,
+    enable_unique_reference: bool = False,
+    auto_retry_failed_item: bool = False,
+    retry_count: int = 3,
+) -> QueueConfiguration:
+    """Create settings for a queue."""
+    name = name.strip()
+    if not name:
+        raise ValueError("Queue name cannot be empty.")
+    if retry_count < 0:
+        raise ValueError("Retry count cannot be negative.")
+
+    with _get_session() as session:
+        if session.get(QueueConfiguration, name):
+            raise QueueConfigurationExistsError(f"A queue named '{name}' already exists.")
+        if enable_unique_reference:
+            _validate_existing_references(session, name)
+
+        configuration = QueueConfiguration(
+            name=name,
+            enable_unique_reference=enable_unique_reference,
+            auto_retry_failed_item=auto_retry_failed_item,
+            retry_count=retry_count,
+        )
+        session.add(configuration)
+        session.commit()
+        session.refresh(configuration)
+        session.expunge(configuration)
+        return configuration
+
+
+def get_queue_configuration(name: str) -> QueueConfiguration | None:
+    """Get settings for a queue, if it has an explicit configuration."""
+    with _get_session() as session:
+        return session.get(QueueConfiguration, name)
+
+
+def get_queue_configurations() -> tuple[QueueConfiguration, ...]:
+    """Get all explicitly configured queues, ordered by name."""
+    with _get_session() as session:
+        return tuple(session.scalars(select(QueueConfiguration).order_by(QueueConfiguration.name)).all())
+
+
+def update_queue_configuration(
+    name: str,
+    enable_unique_reference: bool,
+    auto_retry_failed_item: bool,
+    retry_count: int,
+) -> None:
+    """Update a queue's settings."""
+    if retry_count < 0:
+        raise ValueError("Retry count cannot be negative.")
+
+    with _get_session() as session:
+        configuration = session.get(QueueConfiguration, name)
+        if configuration is None:
+            raise QueueConfigurationNotFoundError(f"No queue named '{name}' was found.")
+        if enable_unique_reference:
+            _validate_existing_references(session, name)
+
+        configuration.enable_unique_reference = enable_unique_reference
+        configuration.auto_retry_failed_item = auto_retry_failed_item
+        configuration.retry_count = retry_count
+        session.commit()
+
+
+def _validate_existing_references(session, queue_name: str) -> None:
+    """Reject enabling unique references when duplicates already exist."""
+    duplicate_reference = session.scalar(
+        select(QueueElement.reference)
+        .where(
+            QueueElement.queue_name == queue_name,
+            QueueElement.reference.is_not(None),
+            QueueElement.reference != "",
+        )
+        .group_by(QueueElement.reference)
+        .having(alc_func.count() > 1)
+        .limit(1)
+    )
+    if duplicate_reference is not None:
+        raise DuplicateQueueReferenceError(
+            "Unique references cannot be enabled while duplicate references exist in this queue."
+        )
+
+
+def _validate_queue_references(
+    session,
+    queue_name: str,
+    references: tuple[str | None, ...] | list[str | None],
+    exclude_element_id=None,
+) -> None:
+    """Check queue reference uniqueness when enabled for that queue."""
+    configuration = session.get(QueueConfiguration, queue_name)
+    if not configuration or not configuration.enable_unique_reference:
+        return
+
+    references = [reference for reference in references if reference]
+    if not references:
+        return
+    if len(references) != len(set(references)):
+        raise DuplicateQueueReferenceError(f"References in queue '{queue_name}' must be unique.")
+
+    query = select(QueueElement.id).where(
+        QueueElement.queue_name == queue_name,
+        QueueElement.reference.in_(references),
+    )
+    if exclude_element_id is not None:
+        query = query.where(QueueElement.id != exclude_element_id)
+    if session.scalar(query.limit(1)) is not None:
+        raise DuplicateQueueReferenceError(f"References in queue '{queue_name}' must be unique.")
 
 
 def create_queue_element(queue_name: str, reference: str | None = None, data: str | None = None, created_by: str | None = None) -> QueueElement:
@@ -24,6 +142,7 @@ def create_queue_element(queue_name: str, reference: str | None = None, data: st
         QueueElement: The created queue element.
     """
     with _get_session() as session:
+        _validate_queue_references(session, queue_name, [reference])
         q_element = QueueElement(
             queue_name=queue_name,
             data=data,
@@ -59,17 +178,19 @@ def bulk_create_queue_elements(queue_name: str, references: tuple[str | None, ..
     if len(references) != len(data):
         raise ValueError(f"The number of references and data strings don't match: {len(references)} != {len(data)}.")
 
-    q_elements = (
+    references_to_insert = tuple(references)
+    q_elements = [
         {
             "queue_name": queue_name,
             "reference": ref,
             "data": dat,
             "created_by": created_by,
         }
-        for ref, dat in zip(references, data)
-    )
+        for ref, dat in zip(references_to_insert, data)
+    ]
 
     with _get_session() as session:
+        _validate_queue_references(session, queue_name, references_to_insert)
         session.execute(insert(QueueElement), q_elements)  # type: ignore
         session.commit()
 
@@ -212,14 +333,11 @@ def update_queue_element(element_id: str, reference: str | None = None, status: 
         q_element: QueueElement = session.scalar(query)
 
         if q_element:
-            if reference:
+            if reference is not None:
+                _validate_queue_references(session, q_element.queue_name, [reference], q_element.id)
                 q_element.reference = reference
-            if status:
-                q_element.status = status
             if data:
                 q_element.data = data
-            if message:
-                q_element.message = message
             if created_date:
                 q_element.created_date = created_date
             if start_date:
@@ -228,6 +346,10 @@ def update_queue_element(element_id: str, reference: str | None = None, status: 
                 q_element.end_date = end_date
             if created_by:
                 q_element.created_by = created_by
+            if status:
+                _apply_status(session, q_element, status, message)
+            elif message:
+                q_element.message = message
             session.commit()
             session.refresh(q_element)
 
@@ -246,8 +368,9 @@ def get_queue_count() -> dict[str, dict[QueueStatus, int]]:
         )
         rows = session.execute(query)
         rows = tuple(rows)
+        configured_names = session.scalars(select(QueueConfiguration.name)).all()
 
-    result = {}
+    result = {name: {} for name in configured_names}
     for queue_name, status, count in rows:
         if queue_name not in result:
             result[queue_name] = {}
@@ -275,20 +398,37 @@ def set_queue_element_status(element_id: UUID | str, status: QueueStatus, messag
         if not q_element:
             raise QueueElementNotFoundError("No queue element with the given id was found.")
 
-        q_element.status = status
-
-        if message is not None:
-            q_element.message = message
-
-        match status:
-            case QueueStatus.IN_PROGRESS:
-                q_element.start_date = datetime.now()
-            case QueueStatus.DONE | QueueStatus.FAILED | QueueStatus.ABANDONED:
-                q_element.end_date = datetime.now()
-            case _:
-                pass
-
+        _apply_status(session, q_element, status, message)
         session.commit()
+
+
+def _apply_status(session, q_element: QueueElement, status: QueueStatus, message: str | None = None) -> None:
+    """Apply a queue item status, including configured automatic retries."""
+    if isinstance(status, str):
+        status = QueueStatus[status]
+
+    if message is not None:
+        q_element.message = message
+
+    if status == QueueStatus.FAILED:
+        configuration = session.get(QueueConfiguration, q_element.queue_name)
+        if (
+            configuration
+            and configuration.auto_retry_failed_item
+            and q_element.retry_count < configuration.retry_count
+        ):
+            q_element.retry_count += 1
+            q_element.status = QueueStatus.NEW
+            q_element.start_date = None
+            q_element.end_date = None
+            return
+
+    q_element.status = status
+    match status:
+        case QueueStatus.IN_PROGRESS:
+            q_element.start_date = datetime.now()
+        case QueueStatus.DONE | QueueStatus.FAILED | QueueStatus.ABANDONED:
+            q_element.end_date = datetime.now()
 
 
 def delete_queue_element(element_id: UUID | str) -> None:

@@ -33,8 +33,8 @@ class TestQueuesTab(unittest.TestCase):
         test_helper.refresh_ui(self.browser)
 
         table_data = test_helper.get_table_data(self.browser, "queues_tab_queue_table")
-        self.assertEqual(table_data[0], ["Queue Name 1", "1", "2", "3", "4", "5"])
-        self.assertEqual(table_data[1], ["Queue Name 2", "1", "2", "3", "4", "5"])
+        self.assertEqual(table_data[0], ["Queue Name 1", "No", "No", "3", "1", "2", "3", "4", "5"])
+        self.assertEqual(table_data[1], ["Queue Name 2", "No", "No", "3", "1", "2", "3", "4", "5"])
 
     @test_helper.screenshot_on_error
     def test_queue_popup(self):
@@ -241,6 +241,32 @@ class TestQueuesTab(unittest.TestCase):
         self.assertTrue(any("New Reference" in row[0] for row in table_data))
 
         self.browser.find_element(By.CSS_SELECTOR, "[auto-id=queue_popup_close_button]").click()
+
+    @test_helper.screenshot_on_error
+    def test_create_queue_and_add_queue_item(self):
+        """Test queue configuration fields and adding an item to the new queue."""
+        self.browser.find_element(By.CSS_SELECTOR, "[auto-id=queues_tab_add_queue_button]").click()
+        self.browser.find_element(By.CSS_SELECTOR, "[auto-id=queue_configuration_popup_name_input]").send_keys("New Queue")
+        self.browser.find_element(By.CSS_SELECTOR, "[auto-id=queue_configuration_popup_unique_reference_input]").click()
+        self.browser.find_element(By.CSS_SELECTOR, "[auto-id=queue_configuration_popup_auto_retry_input]").click()
+        self.browser.find_element(By.CSS_SELECTOR, "[auto-id=queue_configuration_popup_save_button]").click()
+        time.sleep(0.5)
+
+        configuration = db_util.get_queue_configuration("New Queue")
+        self.assertTrue(configuration.enable_unique_reference)
+        self.assertTrue(configuration.auto_retry_failed_item)
+        self.assertEqual(configuration.retry_count, 3)
+
+        test_helper.click_table_row(self.browser, "queues_tab_queue_table", 0)
+        self.browser.find_element(By.CSS_SELECTOR, "[auto-id=queue_popup_new_button]").click()
+        self.browser.find_element(By.CSS_SELECTOR, "[auto-id=queue_element_popup_reference]").send_keys("New Reference")
+        self.browser.find_element(By.CSS_SELECTOR, "[auto-id=queue_element_popup_data_field]").send_keys('{"sample": true}')
+        self.browser.find_element(By.CSS_SELECTOR, "[auto-id=queue_element_popup_save_button]").click()
+        time.sleep(0.5)
+
+        element = db_util.get_queue_elements("New Queue")[0]
+        self.assertEqual(element.reference, "New Reference")
+        self.assertEqual(element.data, '{"sample": true}')
 
     @test_helper.screenshot_on_error
     def test_edit_queue_element(self):

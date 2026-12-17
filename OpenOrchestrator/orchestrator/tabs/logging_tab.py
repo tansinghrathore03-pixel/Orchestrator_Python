@@ -3,6 +3,7 @@ in Orchestrator."""
 
 from datetime import datetime
 import html
+from uuid import UUID
 
 from nicegui import ui
 
@@ -16,10 +17,10 @@ from OpenOrchestrator.orchestrator import ui_util
 COLUMNS = [
     {'name': "Log Time", 'label': "Log Time", 'field': "Log Time", 'align': 'left', 'sortable': True, ':format': ui_util.datetime_format()},
     {'name': "Level", 'label': "Level", 'field': "Level", 'align': 'left'},
-    {'name': "Short Job ID", 'label': "Job ID", 'field': "Short Job ID", 'align': 'left', 'sortable': True},
+    {'name': "transaction_id", 'label': "Transaction ID", 'field': "Transaction ID", 'align': 'left', 'sortable': True},
     {'name': "Process Name", 'label': "Process Name", 'field': "Process Name", 'align': 'left', 'sortable': True},
     {'name': "Message", 'label': "Message", 'field': "Message", 'align': 'left', ':format': 'value => value.length < 100 ? value : value.substring(0, 100)+"..."'},
-    {'name': "Full Job ID", 'label': "Full Job ID", 'field': "Full Job ID", 'headerClasses': 'hidden', 'classes': 'hidden'},
+    {'name': "Full Transaction ID", 'label': "Full Transaction ID", 'field': "Full Transaction ID", 'headerClasses': 'hidden', 'classes': 'hidden'},
     {'name': "ID", 'label': "ID", 'field': "ID", 'headerClasses': 'hidden', 'classes': 'hidden'}
 ]
 
@@ -42,6 +43,11 @@ class LoggingTab():
                     self.to_input = DatetimeInput("To Date", on_change=self.update, allow_empty=True)
                     self.level_input = ui.select(["All", "Trace", "Info", "Error"], value="All", label="Level", on_change=self.update).classes("w-48")
                     self.process_input = ui.select(["All"], label="Process Name", value="All", on_change=self.update).classes("w-48")
+                    self.transaction_input = ui.input(
+                        "Transaction ID",
+                        placeholder="Full transaction ID",
+                    ).classes("w-64")
+                    self.transaction_filter_button = ui.button("Filter", on_click=self._apply_transaction_filter)
                     with ui.column().classes("items-end") as self.job_filter_container:
                         self.job_filter_label = ui.label("")
                         self.all_jobs_button = ui.button("Show all jobs", on_click=self._show_all_jobs)
@@ -53,6 +59,17 @@ class LoggingTab():
                 self.logs_table.props(":rows-per-page-options='[10, 25, 50, 100, 1000]' rows-per-page-label='Logs per page:'")
                 self.logs_table.on("rowClick", self._row_click)
                 self.logs_table.on('request', self._on_table_request)
+                self.logs_table.on("filter-transaction", self._on_transaction_click)
+                self.logs_table.add_slot(
+                    "body-cell-transaction_id",
+                    '''
+                    <q-td :props="props">
+                        <q-btn v-if="props.row['Full Transaction ID']" flat dense color="primary"
+                            :label="props.value"
+                            @click.stop="$parent.$emit('filter-transaction', props.row['Full Transaction ID'])" />
+                    </q-td>
+                    '''
+                )
 
             ui_util.set_automation_ids(self, "logs_tab")
 
@@ -65,7 +82,7 @@ class LoggingTab():
     def _update_job_filter_display(self):
         """Update visibility and text of job filter."""
         if self.current_job_id:
-            self.job_filter_label.set_text(f"Filtering by Job: {self.current_job_id}...")
+            self.job_filter_label.set_text(f"Filtering by Transaction ID: {self.current_job_id}...")
             self.job_filter_container.set_visibility(True)
         else:
             self.job_filter_container.set_visibility(False)
@@ -120,10 +137,30 @@ class LoggingTab():
     def set_job_filter(self, job_id: str | None):
         """Set filter to specific job."""
         self.current_job_id = job_id
+        self.transaction_input.value = job_id or ""
+        self.page = 1
         self.update()
 
     def _show_all_jobs(self):
         self.set_job_filter(None)
+
+    def _apply_transaction_filter(self):
+        """Filter logs by a full transaction/job UUID."""
+        transaction_id = (self.transaction_input.value or "").strip() or None
+        if transaction_id:
+            try:
+                UUID(transaction_id)
+            except ValueError:
+                ui.notify("Enter a valid full transaction ID.", type="warning")
+                self.transaction_input.value = self.current_job_id or ""
+                return
+        self.current_job_id = transaction_id
+        self.page = 1
+        self.update()
+
+    def _on_transaction_click(self, event):
+        """Apply the log filter for the clicked transaction ID."""
+        self.set_job_filter(event.args)
 
     def _row_click(self, event):
         """Display a dialog with info on the clicked log."""
@@ -139,8 +176,11 @@ class LoggingTab():
             ui.label(row['Level'])
             ui.label("Message:").classes("font-bold")
             ui.html(f"<pre>{html.escape(row['Message'])}</pre>", sanitize=False)
-            ui.label("Job ID:").classes("font-bold")
-            ui.label(row['Full Job ID'])
+            ui.label("Transaction ID:").classes("font-bold")
+            ui.label(row['Full Transaction ID'] or "None")
             with ui.row():
-                ui.button("Show job logs", on_click=lambda: [self.set_job_filter(row['Full Job ID']), dialog.close()]).set_enabled(row['Full Job ID'] is not None)
+                ui.button(
+                    "Filter by transaction",
+                    on_click=lambda: [self.set_job_filter(row['Full Transaction ID']), dialog.close()],
+                ).set_enabled(row['Full Transaction ID'] is not None)
                 ui.button("Close", on_click=dialog.close)

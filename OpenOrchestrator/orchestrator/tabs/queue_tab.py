@@ -7,10 +7,14 @@ from OpenOrchestrator.database.queues import QueueStatus
 from OpenOrchestrator.orchestrator.datetime_input import DatetimeInput
 from OpenOrchestrator.orchestrator import ui_util
 from OpenOrchestrator.orchestrator.popups.queue_element_popup import QueueElementPopup
+from OpenOrchestrator.orchestrator.popups.queue_configuration_popup import QueueConfigurationPopup
 
 
 QUEUE_COLUMNS = [
     {'name': "Queue Name", 'label': "Queue Name", 'field': "Queue Name", 'align': 'left', 'sortable': True},
+    {'name': "Enable Unique Reference", 'label': "Enable Unique Reference", 'field': "Enable Unique Reference", 'align': 'left'},
+    {'name': "Auto Retry Failed Item", 'label': "Auto Retry Failed Item", 'field': "Auto Retry Failed Item", 'align': 'left'},
+    {'name': "Retry Count", 'label': "Retry Count", 'field': "Retry Count", 'align': 'left', 'sortable': True},
     {'name': "New", 'label': "New", 'field': "New", 'align': 'left', 'sortable': True},
     {'name': "In Progress", 'label': "In Progress", 'field': "In Progress", 'align': 'left', 'sortable': True},
     {'name': "Done", 'label': "Done", 'field': "Done", 'align': 'left', 'sortable': True},
@@ -36,19 +40,30 @@ class QueueTab:
     """The 'Queues' tab object. It contains tables and buttons for dealing with queues."""
     def __init__(self, tab_name: str) -> None:
         with ui.tab_panel(tab_name):
+            self.add_queue_button = ui.button("Add Queue", icon="add", on_click=self._open_create_dialog)
             self.queue_table = ui.table(title="Queues", columns=QUEUE_COLUMNS, rows=[], row_key='Queue Name', pagination={'rowsPerPage': 50, 'sortBy': 'Queue Name'}).classes("w-full")
             self.queue_table.on("rowClick", self._row_click)
         ui_util.set_automation_ids(self, "queues_tab")
 
+    def _open_create_dialog(self) -> None:
+        """Open a form to create a queue definition."""
+        QueueConfigurationPopup(None, "", self.update, allow_name_edit=True)
+
     def update(self):
         """Update the queue table with data from the database."""
         queue_count = db_util.get_queue_count()
+        configurations = {configuration.name: configuration for configuration in db_util.get_queue_configurations()}
 
         # Convert queue count to row elements
         rows = []
-        for queue_name, count in queue_count.items():
+        for queue_name in sorted(queue_count):
+            count = queue_count[queue_name]
+            configuration = configurations.get(queue_name)
             row = {
                 "Queue Name": queue_name,
+                "Enable Unique Reference": "Yes" if configuration and configuration.enable_unique_reference else "No",
+                "Auto Retry Failed Item": "Yes" if configuration and configuration.auto_retry_failed_item else "No",
+                "Retry Count": configuration.retry_count if configuration else 3,
                 "New": count.get(QueueStatus.NEW, 0),
                 "In Progress": count.get(QueueStatus.IN_PROGRESS, 0),
                 "Done": count.get(QueueStatus.DONE, 0),
@@ -105,7 +120,8 @@ class QueuePopup:
                 with self.table.add_slot("top"):
                     ui.label(self.queue_name).classes("text-xl")
                     ui.space()
-                    self.new_button = ui.button(icon='playlist_add', on_click=self._open_create_dialog)
+                    self.settings_button = ui.button("Queue Settings", icon="settings", on_click=self._open_queue_settings)
+                    self.new_button = ui.button("Add Queue Item", icon='playlist_add', on_click=self._open_create_dialog)
 
         self._update()
         ui_util.set_automation_ids(self, "queue_popup")
@@ -180,3 +196,12 @@ class QueuePopup:
 
     def _open_create_dialog(self):
         QueueElementPopup(None, on_dialog_close_callback=self._update, queue_name=self.queue_name)
+
+    def _open_queue_settings(self) -> None:
+        configuration = db_util.get_queue_configuration(self.queue_name)
+        QueueConfigurationPopup(
+            configuration,
+            self.queue_name,
+            self.update_callback,
+            allow_name_edit=False,
+        )
